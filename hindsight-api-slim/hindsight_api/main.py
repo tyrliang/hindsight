@@ -258,6 +258,20 @@ def main():
 
         logging.info(f"Loaded tenant extension: {tenant_extension.__class__.__name__}")
 
+    # Auto-wire the built-in UserAuth extension pair when a session secret is
+    # configured and no explicit TENANT extension was already loaded. Single
+    # flag enables the whole per-user-login + per-bank-RBAC feature; an
+    # operator can still override by explicitly configuring extensions.
+    if config.user_auth_session_secret and tenant_extension is None:
+        import logging
+
+        from hindsight_api.extensions.builtin.user_auth import UserAuthOperationValidator, UserAuthTenantExtension
+
+        tenant_extension = UserAuthTenantExtension({"session_secret": config.user_auth_session_secret})
+        if operation_validator is None:
+            operation_validator = UserAuthOperationValidator({})
+        logging.info("Auto-wired UserAuthTenantExtension (HINDSIGHT_API_USER_AUTH_SESSION_SECRET set)")
+
     # Create MemoryEngine (reads configuration from environment)
     _memory = MemoryEngine(
         operation_validator=operation_validator,

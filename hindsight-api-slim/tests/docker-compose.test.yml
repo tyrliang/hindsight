@@ -1,0 +1,18 @@
+services:
+  test-db:
+    image: pgvector/pgvector:pg16
+    container_name: hindsight-userauth-test-db
+    restart: "no"
+    ports:
+      - "55470:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: hindsight_pytest
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

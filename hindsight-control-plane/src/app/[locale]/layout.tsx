@@ -5,6 +5,7 @@ import { routing } from "@/i18n/routing";
 import { BankProvider } from "@/lib/bank-context";
 import { FeaturesProvider } from "@/lib/features-context";
 import { ThemeProvider } from "@/lib/theme-context";
+import { UserProvider } from "@/lib/user-context";
 import { Toaster } from "@/components/ui/sonner";
 
 export function generateStaticParams() {
@@ -30,9 +31,11 @@ export default async function LocaleLayout({
       <body className="bg-background text-foreground">
         <ThemeProvider>
           <FeaturesProvider>
-            <BankProvider>
-              <NextIntlClientProvider>{children}</NextIntlClientProvider>
-            </BankProvider>
+            <UserProvider>
+              <BankProvider>
+                <NextIntlClientProvider>{children}</NextIntlClientProvider>
+              </BankProvider>
+            </UserProvider>
           </FeaturesProvider>
         </ThemeProvider>
         <Toaster />

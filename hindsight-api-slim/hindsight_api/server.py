@@ -42,6 +42,16 @@ tenant_extension = load_extension("TENANT", TenantExtension)
 if tenant_extension:
     logging.info(f"Loaded tenant extension: {tenant_extension.__class__.__name__}")
 
+# Auto-wire the built-in UserAuth extension pair when a session secret is
+# configured and no explicit TENANT extension was already loaded.
+if config.user_auth_session_secret and tenant_extension is None:
+    from hindsight_api.extensions.builtin.user_auth import UserAuthOperationValidator, UserAuthTenantExtension
+
+    tenant_extension = UserAuthTenantExtension({"session_secret": config.user_auth_session_secret})
+    if operation_validator is None:
+        operation_validator = UserAuthOperationValidator({})
+    logging.info("Auto-wired UserAuthTenantExtension (HINDSIGHT_API_USER_AUTH_SESSION_SECRET set)")
+
 # Create app at module level (required for uvicorn import string)
 # MemoryEngine reads configuration from environment variables automatically
 # Note: run_migrations=True by default, but migrations are idempotent so safe with workers

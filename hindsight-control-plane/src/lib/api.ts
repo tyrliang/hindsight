@@ -212,6 +212,42 @@ export interface BankTemplateImportResponse {
   dry_run: boolean;
 }
 
+export interface CurrentUser {
+  id: string;
+  email: string;
+  role: "admin" | "member";
+  is_admin: boolean;
+  permissions: UserPermission[];
+}
+
+export interface ManagedUser {
+  id: string;
+  email: string;
+  role: "admin" | "member";
+  is_active: boolean;
+  created_at: string | null;
+}
+
+export interface UserPermission {
+  bank_id: string;
+  permission: "read" | "write";
+}
+
+export interface UserApiKey {
+  id: string;
+  name: string;
+  key_prefix: string;
+  created_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface CreatedApiKey {
+  id: string;
+  name: string;
+  key_prefix: string;
+  key: string;
+}
+
 export class ControlPlaneClient {
   private async fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
     try {
@@ -1416,6 +1452,7 @@ export class ControlPlaneClient {
         audit_log: boolean;
         llm_trace: boolean;
         store_document_text: boolean;
+        user_auth: boolean;
       };
     }>("/api/version");
   }
@@ -1765,6 +1802,141 @@ export class ControlPlaneClient {
     const query = params.toString();
     return this.fetchApi<LLMRequestStatsResponse>(
       bankApi(bankId, `/llm-requests/stats${query ? `?${query}` : ""}`)
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // User management (HINDSIGHT_CP_USER_AUTH mode)
+  // ---------------------------------------------------------------------
+
+  /**
+   * Get the currently logged-in user's identity and permissions.
+   */
+  async getMe(): Promise<CurrentUser> {
+    return this.fetchApi<CurrentUser>("/api/auth/me");
+  }
+
+  /**
+   * List all users (admin only).
+   */
+  async listUsers(): Promise<{ users: ManagedUser[] }> {
+    return this.fetchApi<{ users: ManagedUser[] }>("/api/admin/users");
+  }
+
+  /**
+   * Create a new user (admin only).
+   */
+  async createUser(
+    email: string,
+    password: string,
+    role: "admin" | "member"
+  ): Promise<ManagedUser> {
+    return this.fetchApi<ManagedUser>("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify({ email, password, role }),
+    });
+  }
+
+  /**
+   * Update a user's email, password, role, or active status (admin only).
+   */
+  async updateUser(
+    userId: string,
+    updates: { email?: string; password?: string; role?: "admin" | "member"; is_active?: boolean }
+  ): Promise<ManagedUser> {
+    return this.fetchApi<ManagedUser>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(updates),
+    });
+  }
+
+  /**
+   * Delete a user (admin only). Refused (409) if this is the last active admin.
+   */
+  async deleteUser(userId: string): Promise<{ success: boolean }> {
+    return this.fetchApi<{ success: boolean }>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  /**
+   * Get a user's per-bank read/write permissions (admin only).
+   */
+  async getUserPermissions(userId: string): Promise<{ permissions: UserPermission[] }> {
+    return this.fetchApi<{ permissions: UserPermission[] }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/permissions`
+    );
+  }
+
+  /**
+   * Replace a user's per-bank permissions (admin only). Full replace-all, not a merge.
+   */
+  async setUserPermissions(
+    userId: string,
+    permissions: UserPermission[]
+  ): Promise<{ permissions: UserPermission[] }> {
+    return this.fetchApi<{ permissions: UserPermission[] }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/permissions`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ permissions }),
+      }
+    );
+  }
+
+  /**
+   * List the current user's own personal API keys (never includes the secret).
+   */
+  async listMyApiKeys(): Promise<{ api_keys: UserApiKey[] }> {
+    return this.fetchApi<{ api_keys: UserApiKey[] }>("/api/me/api-keys");
+  }
+
+  /**
+   * Generate a new personal API key for the current user. The full key is
+   * returned once — the caller must display and copy it immediately.
+   */
+  async createMyApiKey(name: string): Promise<CreatedApiKey> {
+    return this.fetchApi<CreatedApiKey>("/api/me/api-keys", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  }
+
+  /**
+   * Revoke one of the current user's own personal API keys.
+   */
+  async revokeMyApiKey(keyId: string): Promise<{ success: boolean }> {
+    return this.fetchApi<{ success: boolean }>(`/api/me/api-keys/${encodeURIComponent(keyId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  /**
+   * List a specific user's API keys (admin only — self-service uses listMyApiKeys).
+   */
+  async listUserApiKeys(userId: string): Promise<{ api_keys: UserApiKey[] }> {
+    return this.fetchApi<{ api_keys: UserApiKey[] }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/api-keys`
+    );
+  }
+
+  /**
+   * Generate an API key on behalf of another user (admin only).
+   */
+  async createUserApiKey(userId: string, name: string): Promise<CreatedApiKey> {
+    return this.fetchApi<CreatedApiKey>(`/api/admin/users/${encodeURIComponent(userId)}/api-keys`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  }
+
+  /**
+   * Revoke another user's API key (admin only).
+   */
+  async revokeUserApiKey(userId: string, keyId: string): Promise<{ success: boolean }> {
+    return this.fetchApi<{ success: boolean }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/api-keys/${encodeURIComponent(keyId)}`,
+      { method: "DELETE" }
     );
   }
 }

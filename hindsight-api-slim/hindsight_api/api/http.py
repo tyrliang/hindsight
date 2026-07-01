@@ -2821,6 +2821,9 @@ class FeaturesInfo(BaseModel):
     store_document_text: bool = Field(
         description="Whether raw source text is persisted. When false, document/chunk source text is not stored."
     )
+    user_auth: bool = Field(
+        description="Whether per-user login + personal API keys + per-bank RBAC (UserAuthTenantExtension) is enabled"
+    )
 
 
 class VersionResponse(BaseModel):
@@ -3346,6 +3349,18 @@ def create_app(
             app.include_router(root_router)
             logging.info("HTTP extension root router mounted")
 
+    # Mount user-management routes (/v1/auth/*, /v1/users/*) when the UserAuth
+    # extension pair is active. These bypass memory._authenticate_tenant and
+    # the OperationValidator hooks entirely — user/API-key admin is not a
+    # bank-scoped operation.
+    from hindsight_api.extensions.builtin.user_auth import UserAuthTenantExtension
+
+    if isinstance(memory._tenant_extension, UserAuthTenantExtension):
+        from hindsight_api.api.user_routes import register_user_management_routes
+
+        register_user_management_routes(app, memory)
+        logging.info("User management routes mounted (/v1/auth/*, /v1/users/*)")
+
     # Client-disconnect cancellation for recall/reflect. Added LAST so it sits
     # OUTSIDE the @app.middleware("http") (BaseHTTPMiddleware) layers above —
     # that placement is mandatory: BaseHTTPMiddleware breaks
@@ -3491,6 +3506,7 @@ def _register_routes(app: FastAPI):
         """
         from hindsight_api import __version__
         from hindsight_api.config import _get_raw_config
+        from hindsight_api.extensions.builtin.user_auth import UserAuthTenantExtension
 
         config = _get_raw_config()
         return VersionResponse(
@@ -3507,6 +3523,7 @@ def _register_routes(app: FastAPI):
                 audit_log=config.audit_log_enabled,
                 llm_trace=config.llm_trace_enabled,
                 store_document_text=config.store_document_text,
+                user_auth=isinstance(app.state.memory._tenant_extension, UserAuthTenantExtension),
             ),
         )
 

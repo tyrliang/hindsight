@@ -663,6 +663,79 @@ def worker_status(
         typer.echo("")
 
 
+async def _create_user(db_url: str, email: str, password: str, role: str) -> dict[str, Any]:
+    """Insert a user row directly via a raw admin connection.
+
+    Independent of the API being up — the recovery path when the only admin
+    is locked out or a fresh deployment never set
+    HINDSIGHT_API_USER_AUTH_ADMIN_EMAIL/PASSWORD. Uses the exact same pbkdf2
+    hashing as UserStore (imported directly) so passwords created here verify
+    identically through the normal login route.
+    """
+    from ..extensions.builtin.user_auth import UserStore
+
+    conn = await _admin_connect(db_url)
+    try:
+        password_hash = UserStore.hash_password(password)
+        try:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO public.users (email, password_hash, role)
+                VALUES ($1, $2, $3)
+                RETURNING id, email, role, is_active, created_at
+                """,
+                email,
+                password_hash,
+                role,
+            )
+        except asyncpg.UniqueViolationError as exc:
+            raise ValueError(f"User with email '{email}' already exists") from exc
+        return dict(row)
+    finally:
+        await conn.close()
+
+
+@app.command(name="create-user")
+def create_user_command(
+    email: str = typer.Option(..., "--email", "-e", help="User's email address (must be unique)."),
+    password: str = typer.Option(
+        ...,
+        "--password",
+        "-p",
+        prompt=True,
+        hide_input=True,
+        confirmation_prompt=True,
+        help="User's password. Omit the flag to be prompted (hidden input) — passing it inline "
+        "leaks the plaintext into shell history and the process list.",
+    ),
+    admin: bool = typer.Option(False, "--admin", help="Grant the admin role (full read/write on all banks)."),
+):
+    """Create a user-auth account directly against the database.
+
+    Recovery path for the UserAuth extension (HINDSIGHT_API_USER_AUTH_SESSION_SECRET):
+    bootstraps the first admin when HINDSIGHT_API_USER_AUTH_ADMIN_EMAIL/PASSWORD were
+    never set, or creates a replacement admin when the only one is locked out. Requires
+    the public.users table to already exist (run-db-migration first). Per-bank grants
+    are done via the CP Users page or the /v1/users/{id}/permissions API once an admin
+    account exists.
+    """
+    config = HindsightConfig.from_env()
+
+    if not config.database_url:
+        typer.echo("Error: Database URL not configured.", err=True)
+        typer.echo("Set HINDSIGHT_API_DATABASE_URL environment variable.", err=True)
+        raise typer.Exit(1)
+
+    role = "admin" if admin else "member"
+    try:
+        user = asyncio.run(_create_user(config.database_url, email, password, role))
+    except ValueError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    typer.echo(f"Created {role} user '{user['email']}' (id={user['id']})")
+
+
 def main():
     app()
 

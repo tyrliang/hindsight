@@ -20,6 +20,14 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -42,10 +50,14 @@ import {
   ChevronRight,
   LogOut,
   Copy,
+  KeyRound,
+  Users,
+  User,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTheme } from "@/lib/theme-context";
 import { useFeatures } from "@/lib/features-context";
+import { useUser } from "@/lib/user-context";
 import Image from "next/image";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -97,6 +109,7 @@ function BankSelectorInner() {
   const { currentBank, setCurrentBank, banks, bankInfos, banksLoading, loadBanks } = useBank();
   const { theme, toggleTheme } = useTheme();
   const { features } = useFeatures();
+  const currentUser = useUser();
   const [open, setOpen] = React.useState(false);
   const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
   const [newBankId, setNewBankId] = React.useState("");
@@ -663,6 +676,60 @@ function BankSelectorInner() {
         </Button>
 
         <LanguageSwitcher />
+
+        {features?.user_auth && (
+          <>
+            <div className="h-8 w-px bg-border" />
+            <a
+              href={withBasePath("/api-keys")}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+              title={tNav("apiKeys")}
+            >
+              <KeyRound className="h-5 w-5" />
+              <span className="text-sm font-medium hidden lg:inline">{tNav("apiKeys")}</span>
+            </a>
+            {currentUser?.role === "admin" && (
+              <a
+                href={withBasePath("/users")}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+                title={tNav("users")}
+              >
+                <Users className="h-5 w-5" />
+                <span className="text-sm font-medium hidden lg:inline">{tNav("users")}</span>
+              </a>
+            )}
+            <div className="h-8 w-px bg-border" />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-9 w-9" title={currentUser?.email}>
+                  <User className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {currentUser?.email && (
+                  <>
+                    <DropdownMenuLabel className="font-normal text-xs text-muted-foreground truncate">
+                      {currentUser.email}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                <DropdownMenuItem
+                  onClick={async () => {
+                    try {
+                      await fetch(withBasePath("/api/auth/logout"), { method: "POST" });
+                    } finally {
+                      window.location.href = withBasePath("/login");
+                    }
+                  }}
+                >
+                  <LogOut className="h-4 w-4 mr-2" />
+                  {tNav("logout")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )}
 
         {features?.access_key_auth && (
           <>

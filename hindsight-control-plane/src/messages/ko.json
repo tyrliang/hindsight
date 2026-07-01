@@ -56,7 +56,10 @@
       "copyName": "이름 복사",
       "copied": "클립보드에 복사됨"
     },
-    "viewOnGitHub": "GitHub에서 보기"
+    "viewOnGitHub": "GitHub에서 보기",
+    "apiKeys": "API Keys",
+    "users": "Users",
+    "logout": "Log out"
   },
   "bank": {
     "dryRunExtraction": "드라이런 추출",
@@ -1573,7 +1576,11 @@
     "signIn": "로그인",
     "signingIn": "로그인 중...",
     "invalidKey": "유효하지 않은 액세스 키",
-    "connectFailed": "서버에 연결할 수 없습니다"
+    "connectFailed": "서버에 연결할 수 없습니다",
+    "descriptionUserAuth": "Sign in with your email and password to continue",
+    "emailPlaceholder": "you@example.com",
+    "passwordPlaceholder": "Password",
+    "invalidCredentials": "Invalid email or password"
   },
   "api": {
     "errors": {
@@ -1581,7 +1588,8 @@
         "accessKeyNotConfigured": "액세스 키가 구성되지 않았습니다",
         "invalidRequestBody": "요청 본문이 유효하지 않습니다",
         "invalidAccessKey": "액세스 키가 유효하지 않습니다",
-        "unauthorized": "인증되지 않았습니다"
+        "unauthorized": "인증되지 않았습니다",
+        "me": "Failed to get current user"
       },
       "validation": {
         "bankIdRequired": "bank_id는 필수입니다",
@@ -1712,7 +1720,65 @@
         "update": "Webhook을 업데이트하지 못했습니다",
         "delete": "Webhook을 삭제하지 못했습니다",
         "deliveries": "Webhook 전달 내역을 가져오지 못했습니다"
+      },
+      "users": {
+        "list": "Failed to list users",
+        "create": "Failed to create user",
+        "update": "Failed to update user",
+        "delete": "Failed to delete user",
+        "permissionsGet": "Failed to get user permissions",
+        "permissionsSet": "Failed to set user permissions"
+      },
+      "apiKeys": {
+        "list": "Failed to list API keys",
+        "create": "Failed to create API key",
+        "revoke": "Failed to revoke API key"
       }
     }
+  },
+  "users": {
+    "title": "Users",
+    "description": "Manage user accounts, roles, and per-bank permissions.",
+    "addUser": "Add User",
+    "addUserTitle": "Add User",
+    "email": "Email",
+    "role": "Role",
+    "active": "Active",
+    "roleAdmin": "Admin",
+    "roleMember": "Member",
+    "editPermissions": "Edit permissions",
+    "permissionsFor": "Permissions for {email}",
+    "permissionNone": "No access",
+    "permissionRead": "Read",
+    "permissionWrite": "Read & write",
+    "noBanks": "No banks exist yet.",
+    "userCreated": "User created",
+    "userDeleted": "User deleted",
+    "permissionsSaved": "Permissions saved",
+    "deleteUserTitle": "Delete user",
+    "deleteUserConfirm": "Are you sure you want to delete {email}? This cannot be undone.",
+    "notEnabledTitle": "User management not enabled",
+    "notEnabledDescription": "This deployment uses a shared access key instead of per-user accounts. Set HINDSIGHT_CP_USER_AUTH=true (and the matching dataplane flag) to enable per-user login and permissions."
+  },
+  "apiKeys": {
+    "title": "API Keys",
+    "description": "Manage your personal API keys for programmatic access.",
+    "generateKey": "Generate Key",
+    "generateKeyTitle": "Generate API Key",
+    "name": "Name",
+    "keyPrefix": "Key",
+    "createdAt": "Created",
+    "lastUsedAt": "Last used",
+    "neverUsed": "Never",
+    "noKeys": "No API keys yet.",
+    "keyName": "Key name",
+    "keyNamePlaceholder": "e.g. My laptop",
+    "keyShownOnce": "Copy this key now — it won't be shown again.",
+    "keyRevoked": "API key revoked",
+    "revoke": "Revoke",
+    "revokeKeyTitle": "Revoke API key",
+    "revokeKeyConfirm": "Are you sure you want to revoke \"{name}\"? Any application using it will stop working immediately.",
+    "notEnabledTitle": "API keys not enabled",
+    "notEnabledDescription": "Personal API keys require per-user login. Set HINDSIGHT_CP_USER_AUTH=true (and the matching dataplane flag) to enable this feature."
   }
 }

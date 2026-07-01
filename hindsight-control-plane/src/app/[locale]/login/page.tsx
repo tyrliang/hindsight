@@ -8,11 +8,17 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { sanitizeReturnTo, withBasePath } from "@/lib/base-path";
+import { useFeatures } from "@/lib/features-context";
 import Image from "next/image";
 
 function LoginForm() {
   const t = useTranslations("login");
+  const { features } = useFeatures();
+  const userAuthMode = Boolean(features?.user_auth);
+
   const [key, setKey] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -22,10 +28,10 @@ function LoginForm() {
   const returnTo = sanitizeReturnTo(searchParams.get("returnTo"));
 
   useEffect(() => {
-    // Focus the input on mount
-    const input = document.getElementById("access-key");
+    // Focus the first input on mount
+    const input = document.getElementById(userAuthMode ? "login-email" : "access-key");
     input?.focus();
-  }, []);
+  }, [userAuthMode]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -36,7 +42,7 @@ function LoginForm() {
       const res = await fetch(withBasePath("/api/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key }),
+        body: JSON.stringify(userAuthMode ? { email, password } : { key }),
       });
 
       if (res.ok) {
@@ -45,7 +51,7 @@ function LoginForm() {
         router.refresh();
       } else {
         const data = await res.json().catch(() => null);
-        setError(data?.error || t("invalidKey"));
+        setError(data?.error || (userAuthMode ? t("invalidCredentials") : t("invalidKey")));
       }
     } catch {
       setError(t("connectFailed"));
@@ -53,6 +59,8 @@ function LoginForm() {
       setLoading(false);
     }
   }
+
+  const canSubmit = userAuthMode ? Boolean(email && password) : Boolean(key);
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -69,24 +77,51 @@ function LoginForm() {
             className="mx-auto"
             unoptimized
           />
-          <CardDescription>{t("description")}</CardDescription>
+          <CardDescription>
+            {userAuthMode ? t("descriptionUserAuth") : t("description")}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Input
-                id="access-key"
-                type="password"
-                placeholder={t("accessKeyPlaceholder")}
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                autoComplete="off"
-              />
-            </div>
+            {userAuthMode ? (
+              <>
+                <div>
+                  <Input
+                    id="login-email"
+                    type="email"
+                    placeholder={t("emailPlaceholder")}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                  />
+                </div>
+                <div>
+                  <Input
+                    id="login-password"
+                    type="password"
+                    placeholder={t("passwordPlaceholder")}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                  />
+                </div>
+              </>
+            ) : (
+              <div>
+                <Input
+                  id="access-key"
+                  type="password"
+                  placeholder={t("accessKeyPlaceholder")}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+            )}
 
             {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
-            <Button type="submit" className="w-full" disabled={loading || !key}>
+            <Button type="submit" className="w-full" disabled={loading || !canSubmit}>
               {loading ? t("signingIn") : t("signIn")}
             </Button>
           </form>

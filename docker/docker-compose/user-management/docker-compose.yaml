@@ -1,0 +1,104 @@
+# Hindsight standalone stack (API + Control Plane + Postgres/pgvector) with
+# per-user login, personal API keys, and per-bank RBAC enabled.
+#
+# Builds the `hindsight` image FROM SOURCE (this branch) rather than pulling
+# ghcr.io/vectorize-io/hindsight — the user-management feature has not shipped
+# in a published tag yet. Build context is the repo root (three levels up).
+#
+# Quick start:
+#   cp docker/docker-compose/user-management/.env.example docker/docker-compose/user-management/.env
+#   # edit .env: set a real LLM API key, and change the two secrets
+#   docker compose -f docker/docker-compose/user-management/docker-compose.yaml up --build
+#
+# First boot:
+#   1. Postgres starts (with pgvector already installed via the image).
+#   2. Hindsight API runs migrations against it (creates public.users etc.)
+#      and bootstraps the admin account from HINDSIGHT_API_USER_AUTH_ADMIN_EMAIL/
+#      PASSWORD below (only when no users exist yet).
+#   3. Control Plane starts at http://localhost:9999 in user-auth mode — log
+#      in with the admin email/password to manage other users and grant
+#      per-bank read/write permissions.
+#
+# See ../../standalone/README.md for the general standalone image docs and
+# .env.example (repo root) for the full list of optional dataplane env vars
+# (embeddings/reranker providers, vector extension choice, etc.).
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: hindsight-um-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${HINDSIGHT_DB_USER:-hindsight}
+      POSTGRES_PASSWORD: ${HINDSIGHT_DB_PASSWORD:?Set HINDSIGHT_DB_PASSWORD in .env}
+      POSTGRES_DB: ${HINDSIGHT_DB_NAME:-hindsight}
+    volumes:
+      - hindsight_um_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${HINDSIGHT_DB_USER:-hindsight}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hindsight-um-net
+
+  hindsight:
+    build:
+      context: ../../..
+      dockerfile: docker/standalone/Dockerfile
+      # Skip local ML model preload by default (embeddings/reranker below use
+      # remote providers) — set to "true" if you switch to the local provider.
+      args:
+        INCLUDE_LOCAL_MODELS: "false"
+        PRELOAD_ML_MODELS: "false"
+    container_name: hindsight-um-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8888:8888" # API
+      - "9999:9999" # Control Plane
+    environment:
+      # --- Database: external Postgres above, not embedded pg0 ---
+      HINDSIGHT_API_DATABASE_URL: "postgresql://${HINDSIGHT_DB_USER:-hindsight}:${HINDSIGHT_DB_PASSWORD:?Set HINDSIGHT_DB_PASSWORD in .env}@db:5432/${HINDSIGHT_DB_NAME:-hindsight}"
+
+      # --- LLM (required) ---
+      HINDSIGHT_API_LLM_PROVIDER: "${HINDSIGHT_API_LLM_PROVIDER:-openai}"
+      HINDSIGHT_API_LLM_API_KEY: "${HINDSIGHT_API_LLM_API_KEY:?Set HINDSIGHT_API_LLM_API_KEY in .env}"
+      HINDSIGHT_API_LLM_MODEL: "${HINDSIGHT_API_LLM_MODEL:-gpt-4o-mini}"
+
+      # --- Embeddings / reranker: remote providers so INCLUDE_LOCAL_MODELS=false works ---
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: "${HINDSIGHT_API_EMBEDDINGS_PROVIDER:-openai}"
+      HINDSIGHT_API_EMBEDDINGS_OPENAI_API_KEY: "${HINDSIGHT_API_EMBEDDINGS_OPENAI_API_KEY:-${HINDSIGHT_API_LLM_API_KEY:?Set HINDSIGHT_API_LLM_API_KEY in .env}}"
+      HINDSIGHT_API_EMBEDDINGS_OPENAI_MODEL: "${HINDSIGHT_API_EMBEDDINGS_OPENAI_MODEL:-text-embedding-3-small}"
+      HINDSIGHT_API_RERANKER_PROVIDER: "${HINDSIGHT_API_RERANKER_PROVIDER:-rrf}"
+
+      # --- User management (this feature): dataplane side ---
+      # Enables UserAuthTenantExtension + UserAuthOperationValidator. Must be
+      # >= 32 chars (HMAC-signs session tokens) — see .env.example for how to
+      # generate one.
+      HINDSIGHT_API_USER_AUTH_SESSION_SECRET: "${HINDSIGHT_API_USER_AUTH_SESSION_SECRET:?Set HINDSIGHT_API_USER_AUTH_SESSION_SECRET in .env}"
+      # First-run bootstrap: creates this admin account when no users exist
+      # yet. Recovery path if you lose it: `hindsight-admin create-user --admin`.
+      HINDSIGHT_API_USER_AUTH_ADMIN_EMAIL: "${HINDSIGHT_API_USER_AUTH_ADMIN_EMAIL:-admin@example.com}"
+      HINDSIGHT_API_USER_AUTH_ADMIN_PASSWORD: "${HINDSIGHT_API_USER_AUTH_ADMIN_PASSWORD:?Set HINDSIGHT_API_USER_AUTH_ADMIN_PASSWORD in .env}"
+
+      # --- User management: control-plane side ---
+      # Switches the CP login page to email/password and forwards each
+      # logged-in user's own session token to the API on every proxied call
+      # (instead of the shared HINDSIGHT_CP_DATAPLANE_API_KEY, which is unused
+      # in this mode). Mutually exclusive with HINDSIGHT_CP_ACCESS_KEY.
+      HINDSIGHT_CP_USER_AUTH: "true"
+      HINDSIGHT_CP_DATAPLANE_API_URL: "http://localhost:8888"
+
+      HINDSIGHT_API_LOG_LEVEL: "${HINDSIGHT_API_LOG_LEVEL:-info}"
+    networks:
+      - hindsight-um-net
+
+networks:
+  hindsight-um-net:
+    driver: bridge
+
+volumes:
+  hindsight_um_pgdata:
